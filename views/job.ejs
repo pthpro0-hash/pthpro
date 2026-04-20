@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>발송 진행</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>발송 진행</h1>
+      <div class="card">
+        <p id="status">로딩 중...</p>
+        <p id="progress"></p>
+        <p id="summary"></p>
+        <table>
+          <thead>
+            <tr>
+              <th>이메일</th>
+              <th>결과</th>
+              <th>오류</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </main>
+    <script>
+      async function poll() {
+        const response = await fetch("/api/jobs/<%= jobId %>");
+        const job = await response.json();
+        if (!response.ok) {
+          document.getElementById("status").innerText = job.error || "작업 조회 실패";
+          return;
+        }
+
+        document.getElementById("status").innerText = "상태: " + job.status;
+        document.getElementById("progress").innerText =
+          "진행률: " + job.currentIndex + " / " + job.total;
+        document.getElementById("summary").innerText =
+          "성공 " + job.successCount + "건 / 실패 " + job.failureCount + "건";
+
+        const rows = document.getElementById("rows");
+        rows.innerHTML = "";
+        job.results.forEach((result) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            "<td>" + result.email + "</td>" +
+            "<td>" + (result.success ? "성공" : "실패") + "</td>" +
+            "<td>" + (result.error || "") + "</td>";
+          rows.appendChild(tr);
+        });
+
+        if (job.status === "sending" || job.status === "pending") {
+          setTimeout(poll, 1000);
+        }
+      }
+      poll();
+    </script>
+  </body>
+</html>

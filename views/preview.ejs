@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>미리보기</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>발송 미리보기</h1>
+      <div class="card">
+        <p><strong>제목:</strong> <%= preview.subject %></p>
+        <p><strong>본문:</strong></p>
+        <pre><%= preview.body %></pre>
+
+        <div class="stats">
+          <p>입력 행 수: <%= preview.stats.inputCount %></p>
+          <p>유효/고유 수신자: <%= preview.stats.uniqueCount %></p>
+          <p>중복 제거: <%= preview.stats.duplicateCount %></p>
+          <p>형식 오류 제외: <%= preview.stats.invalidCount %></p>
+        </div>
+
+        <h2>첨부파일 (<%= preview.attachments.length %>/3)</h2>
+        <ul>
+          <% preview.attachments.forEach(function(file) { %>
+          <li><%= file.originalName %></li>
+          <% }) %>
+        </ul>
+
+        <h2>수신자 목록 (<%= preview.recipients.length %>)</h2>
+        <div class="recipients">
+          <% preview.recipients.forEach(function(recipient) { %>
+          <div><%= recipient.email %></div>
+          <% }) %>
+        </div>
+
+        <div class="actions">
+          <a class="button secondary" href="/">다시 입력</a>
+          <button id="sendButton">최종 발송 시작</button>
+        </div>
+      </div>
+    </main>
+    <script>
+      const sendButton = document.getElementById("sendButton");
+      sendButton.addEventListener("click", async () => {
+        sendButton.disabled = true;
+        const response = await fetch("/api/send/<%= previewId %>", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" }
+        });
+        const data = await response.json();
+        if (!response.ok) {
+          alert(data.error || "발송 시작 실패");
+          sendButton.disabled = false;
+          return;
+        }
+        window.location.href = "/jobs/" + data.jobId;
+      });
+    </script>
+  </body>
+</html>

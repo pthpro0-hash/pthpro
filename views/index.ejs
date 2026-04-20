@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>로컬 메일 발송기</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>로컬 메일 발송기</h1>
+      <p class="subtitle">미리보기 확인 후 최종 발송됩니다.</p>
+      <% if (error) { %>
+      <div class="error"><%= error %></div>
+      <% } %>
+
+      <form action="/preview" method="post" enctype="multipart/form-data" class="card">
+        <label>수신자 목록(줄바꿈/쉼표/세미콜론)</label>
+        <textarea name="recipientsText" rows="8" placeholder="a@example.com&#10;b@example.com"><%= data.recipientsText || "" %></textarea>
+
+        <label>CSV 업로드 (email 필수, name 선택)</label>
+        <input type="file" name="recipientsCsv" accept=".csv" />
+
+        <label>제목</label>
+        <input type="text" name="subject" value="<%= data.subject || "" %>" required />
+
+        <label>본문</label>
+        <textarea name="body" rows="10" required><%= data.body || "" %></textarea>
+
+        <label>새 첨부파일 (최대 3개)</label>
+        <input type="file" name="newAttachments" multiple />
+
+        <h2>보관 첨부파일 재사용</h2>
+        <div class="library">
+          <% if (!library.length) { %>
+          <p class="muted">보관된 파일이 없습니다.</p>
+          <% } %>
+          <% library.forEach(function(item) { %>
+          <label class="library-item">
+            <input type="checkbox" name="selectedAttachmentIds" value="<%= item.id %>" />
+            <span><%= item.originalName %> (<%= Math.round(item.size / 1024) %> KB)</span>
+          </label>
+          <% }) %>
+        </div>
+        <button type="submit">미리보기 생성</button>
+      </form>
+    </main>
+  </body>
+</html>

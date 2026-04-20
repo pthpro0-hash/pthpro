@@ -1,0 +1,80 @@
+const request = require("supertest");
+const fs = require("fs");
+const path = require("path");
+const { createApp } = require("../src/app");
+
+const tempStorageDir = path.join(process.cwd(), "storage-test");
+
+describe("app routes", () => {
+  beforeEach(() => {
+    fs.rmSync(tempStorageDir, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempStorageDir, { recursive: true, force: true });
+  });
+
+  it("returns 404 when send starts with missing preview id", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {
+        host: "localhost",
+        port: 2525,
+        secure: false,
+        user: "u",
+        pass: "p",
+        from: "from@example.com",
+      },
+    });
+
+    const response = await request(app).post("/api/send/not-exists");
+    expect(response.status).toBe(404);
+    expect(response.body.error).toMatch(/만료/);
+  });
+
+  it("renders index page", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {},
+    });
+    const response = await request(app).get("/");
+    expect(response.status).toBe(200);
+    expect(response.text).toMatch(/로컬 메일 발송기/);
+  });
+
+  it("prevents duplicate send start for the same preview", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {
+        host: "localhost",
+        port: 1,
+        secure: false,
+        user: "u",
+        pass: "p",
+        from: "from@example.com",
+      },
+    });
+
+    const previewResponse = await request(app)
+      .post("/preview")
+      .type("form")
+      .send({
+        recipientsText: "a@example.com",
+        subject: "hello",
+        body: "world",
+      });
+
+    expect(previewResponse.status).toBe(200);
+    const matched = previewResponse.text.match(/\/api\/send\/([a-f0-9-]+)/i);
+    expect(matched).toBeTruthy();
+    const previewId = matched[1];
+
+    const first = await request(app).post(`/api/send/${previewId}`);
+    const second = await request(app).post(`/api/send/${previewId}`);
+
+    expect(first.status).toBe(200);
+    expect(first.body.jobId).toBeTruthy();
+    expect(second.status).toBe(404);
+    expect(second.body.error).toMatch(/만료/);
+  });
+});
