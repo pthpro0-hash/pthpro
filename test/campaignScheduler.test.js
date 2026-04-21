@@ -153,6 +153,54 @@ describe("campaignScheduler", () => {
     }
   });
 
+  it("marks only still-scheduled recipients as failed when send throws after partial success", async () => {
+    const baseDir = createTempDir();
+    tempDirs.push(baseDir);
+
+    const campaignStore = new CampaignStore(baseDir);
+    const campaignService = new CampaignService({ campaignStore });
+
+    const campaign = campaignStore.create({
+      subject: "Promo",
+      body: "Body",
+      sendMode: "auto-batch",
+      todayPlannedCount: 3,
+      nextRunAt: null,
+      recipients: [
+        { email: "user1@example.com" },
+        { email: "user2@example.com" },
+        { email: "user3@example.com" },
+      ],
+    });
+
+    campaignStore.updateManyRecipients(
+      campaign.id,
+      ["user1@example.com", "user2@example.com", "user3@example.com"],
+      { status: "scheduled" }
+    );
+
+    await runDueCampaignsOnce({
+      now: new Date("2026-04-21T00:00:00.000Z"),
+      campaignService,
+      sendRecipients: async ({ onResult }) => {
+        onResult({ email: "user1@example.com", success: true });
+        throw new Error("smtp disconnected");
+      },
+    });
+
+    const saved = campaignStore.get(campaign.id);
+    const user1 = saved.recipients.find((recipient) => recipient.email === "user1@example.com");
+    const user2 = saved.recipients.find((recipient) => recipient.email === "user2@example.com");
+    const user3 = saved.recipients.find((recipient) => recipient.email === "user3@example.com");
+
+    expect(user1.status).toBe("sent");
+    expect(user1.error).toBe("");
+    expect(user2.status).toBe("failed");
+    expect(user2.error).toBe("smtp disconnected");
+    expect(user3.status).toBe("failed");
+    expect(user3.error).toBe("smtp disconnected");
+  });
+
   it("continues sending when sendSequentialSubset onResult callback throws", async () => {
     const transporter = {
       sendMail: vi.fn().mockResolvedValue({}),

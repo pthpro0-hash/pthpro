@@ -117,14 +117,9 @@ function createApp(config) {
         });
       }
 
-      const consumedPreview = previewStore.consume(previewId);
-      if (!consumedPreview) {
-        return res.status(404).json({
-          error: "미리보기 정보가 만료되었습니다. 다시 생성해주세요.",
-        });
-      }
-
-      const campaign = campaignService.createFromPreview(consumedPreview);
+      const previewSnapshot = JSON.parse(JSON.stringify(preview));
+      const campaign = campaignService.createFromPreview(previewSnapshot);
+      previewStore.consume(previewId);
       return res.json({ campaignId: campaign.id });
     } catch (error) {
       return res.status(400).json({

@@ -15,6 +15,9 @@ async function runDueCampaignsOnce({
     const scheduledRecipients = (campaign.recipients || []).filter(
       (recipient) => recipient.status === "scheduled"
     );
+    const scheduledRecipientEmails = new Set(
+      scheduledRecipients.map((recipient) => String(recipient.email || "").toLowerCase())
+    );
 
     try {
       await sendRecipients({
@@ -23,7 +26,14 @@ async function runDueCampaignsOnce({
         onResult: (result) => campaignService.recordRecipientResult(campaign.id, result),
       });
     } catch (error) {
-      for (const recipient of scheduledRecipients) {
+      const latestCampaign = campaignService.getSummary(campaign.id) || campaign;
+      const remainingScheduledRecipients = (latestCampaign.recipients || []).filter(
+        (recipient) =>
+          recipient.status === "scheduled" &&
+          scheduledRecipientEmails.has(String(recipient.email || "").toLowerCase())
+      );
+
+      for (const recipient of remainingScheduledRecipients) {
         campaignService.recordRecipientResult(campaign.id, {
           email: recipient.email,
           success: false,

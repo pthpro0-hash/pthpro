@@ -6,6 +6,7 @@ class CampaignStore {
   constructor(baseDir) {
     this.baseDir = baseDir;
     this.filePath = path.join(baseDir, "campaigns.json");
+    this.lockFilePath = path.join(baseDir, "campaigns.json.lock");
   }
 
   readAll() {
@@ -30,6 +31,45 @@ class CampaignStore {
     fs.writeFileSync(this.filePath, JSON.stringify(items, null, 2));
   }
 
+  withWriteLock(work) {
+    fs.mkdirSync(this.baseDir, { recursive: true });
+
+    let lockFd = null;
+    let attempts = 0;
+    while (lockFd === null) {
+      try {
+        lockFd = fs.openSync(this.lockFilePath, "wx");
+      } catch (error) {
+        if (error?.code !== "EEXIST") {
+          throw error;
+        }
+        attempts += 1;
+        if (attempts >= 10000) {
+          throw new Error("Timed out while acquiring campaigns store write lock.");
+        }
+      }
+    }
+
+    try {
+      return work();
+    } finally {
+      fs.closeSync(lockFd);
+      fs.rmSync(this.lockFilePath, { force: true });
+    }
+  }
+
+  updateAtomically(mutator) {
+    return this.withWriteLock(() => {
+      const items = this.readAll();
+      const result = mutator(items);
+      if (!result || result.shouldWrite !== true) {
+        return result ? result.value : null;
+      }
+      this.writeAll(items);
+      return result.value;
+    });
+  }
+
   create({ subject, body, sendMode, todayPlannedCount, nextRunAt, recipients, status }) {
     const now = new Date().toISOString();
     const initialStatus =
@@ -52,10 +92,13 @@ class CampaignStore {
       updatedAt: now,
     };
 
-    const items = this.readAll();
-    items.push(campaign);
-    this.writeAll(items);
-    return campaign;
+    return this.updateAtomically((items) => {
+      items.push(campaign);
+      return {
+        value: campaign,
+        shouldWrite: true,
+      };
+    });
   }
 
   get(id) {
@@ -68,52 +111,61 @@ class CampaignStore {
   }
 
   updateCampaign(id, patch) {
-    const items = this.readAll();
-    const index = items.findIndex((item) => item.id === id);
-    if (index < 0) {
-      return null;
-    }
+    return this.updateAtomically((items) => {
+      const index = items.findIndex((item) => item.id === id);
+      if (index < 0) {
+        return { value: null, shouldWrite: false };
+      }
 
-    const updated = {
-      ...items[index],
-      ...patch,
-      updatedAt: new Date().toISOString(),
-    };
-    items[index] = updated;
-    this.writeAll(items);
-    return updated;
+      const updated = {
+        ...items[index],
+        ...patch,
+        updatedAt: new Date().toISOString(),
+      };
+      items[index] = updated;
+      return {
+        value: updated,
+        shouldWrite: true,
+      };
+    });
   }
 
   updateManyRecipients(id, emails, patch) {
-    const items = this.readAll();
-    const index = items.findIndex((item) => item.id === id);
-    if (index < 0) {
-      return null;
-    }
-
-    const targetEmails = new Set((emails || []).map((email) => String(email).toLowerCase()));
-    let matchedCount = 0;
-    const updatedRecipients = (items[index].recipients || []).map((recipient) => {
-      const recipientEmail = String(recipient.email || "").toLowerCase();
-      if (!targetEmails.has(recipientEmail)) {
-        return recipient;
+    return this.updateAtomically((items) => {
+      const index = items.findIndex((item) => item.id === id);
+      if (index < 0) {
+        return { value: null, shouldWrite: false };
       }
-      matchedCount += 1;
-      return { ...recipient, ...patch };
+
+      const targetEmails = new Set((emails || []).map((email) => String(email).toLowerCase()));
+      let matchedCount = 0;
+      const updatedRecipients = (items[index].recipients || []).map((recipient) => {
+        const recipientEmail = String(recipient.email || "").toLowerCase();
+        if (!targetEmails.has(recipientEmail)) {
+          return recipient;
+        }
+        matchedCount += 1;
+        return { ...recipient, ...patch };
+      });
+
+      if (matchedCount === 0) {
+        return {
+          value: items[index],
+          shouldWrite: false,
+        };
+      }
+
+      const updatedCampaign = {
+        ...items[index],
+        recipients: updatedRecipients,
+        updatedAt: new Date().toISOString(),
+      };
+      items[index] = updatedCampaign;
+      return {
+        value: updatedCampaign,
+        shouldWrite: true,
+      };
     });
-
-    if (matchedCount === 0) {
-      return items[index];
-    }
-
-    const updatedCampaign = {
-      ...items[index],
-      recipients: updatedRecipients,
-      updatedAt: new Date().toISOString(),
-    };
-    items[index] = updatedCampaign;
-    this.writeAll(items);
-    return updatedCampaign;
   }
 }
 

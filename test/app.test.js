@@ -2,6 +2,7 @@ const request = require("supertest");
 const fs = require("fs");
 const path = require("path");
 const { createApp } = require("../src/app");
+const { CampaignService } = require("../src/services/campaignService");
 
 const tempStorageDir = path.join(process.cwd(), "storage-test");
 
@@ -213,5 +214,49 @@ describe("app routes", () => {
     const sendResponse = await request(app).post(`/api/send/${previewId}`);
     expect(sendResponse.status).toBe(200);
     expect(sendResponse.body.jobId).toBeTruthy();
+  });
+
+  it("preserves auto-batch preview when campaign creation fails", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {},
+    });
+
+    const previewResponse = await request(app)
+      .post("/preview")
+      .type("form")
+      .send({
+        recipientsText: "a@example.com\nb@example.com",
+        subject: "hello",
+        body: "world",
+        sendMode: "auto-batch",
+      });
+
+    expect(previewResponse.status).toBe(200);
+    const matched = previewResponse.text.match(/\/api\/campaigns\/([a-f0-9-]+)/i);
+    expect(matched).toBeTruthy();
+    const previewId = matched[1];
+
+    const createSpy = vi
+      .spyOn(CampaignService.prototype, "createFromPreview")
+      .mockImplementation(() => {
+        throw new Error("forced campaign create failure");
+      });
+
+    try {
+      const failedCreateResponse = await request(app).post(`/api/campaigns/${previewId}`);
+      expect(failedCreateResponse.status).toBe(400);
+      expect(failedCreateResponse.body.error).toMatch(/forced campaign create failure/);
+
+      const previewStillExistsResponse = await request(app).get(`/preview/${previewId}`);
+      expect(previewStillExistsResponse.status).toBe(200);
+      expect(previewStillExistsResponse.text).toMatch(/id="startCampaignButton"/);
+    } finally {
+      createSpy.mockRestore();
+    }
+
+    const retryCreateResponse = await request(app).post(`/api/campaigns/${previewId}`);
+    expect(retryCreateResponse.status).toBe(200);
+    expect(retryCreateResponse.body.campaignId).toMatch(/^[a-f0-9-]+$/i);
   });
 });
