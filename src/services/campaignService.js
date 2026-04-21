@@ -10,6 +10,7 @@ class CampaignService {
 
   createFromPreview(preview) {
     const recipients = preview.recipients || [];
+    const attachments = preview.attachments || [];
     const rawTodayPlannedCount = Number(preview.batch?.todayPlannedCount);
     const sanitizedTodayPlannedCount = Math.max(
       0,
@@ -19,20 +20,25 @@ class CampaignService {
       )
     );
 
+    const initialNextRunAt =
+      sanitizedTodayPlannedCount > 0 ? null : preview.batch?.nextRunAt || null;
+
     const campaign = this.campaignStore.create({
       subject: preview.subject,
       body: preview.body,
       sendMode: preview.sendMode,
       todayPlannedCount: sanitizedTodayPlannedCount,
-      nextRunAt: preview.batch?.nextRunAt || null,
+      nextRunAt: initialNextRunAt,
       recipients,
     });
+    const campaignWithAttachments =
+      this.campaignStore.updateCampaign(campaign.id, { attachments }) || campaign;
 
     if (sanitizedTodayPlannedCount === 0) {
-      return campaign;
+      return campaignWithAttachments;
     }
 
-    const todaysEmails = (campaign.recipients || [])
+    const todaysEmails = (campaignWithAttachments.recipients || [])
       .slice(0, sanitizedTodayPlannedCount)
       .map((recipient) => recipient.email);
 
@@ -61,6 +67,7 @@ class CampaignService {
   listDueCampaigns(now = new Date()) {
     return this.campaignStore
       .readAll()
+      .filter((campaign) => campaign.sendMode === "auto-batch")
       .filter((campaign) => campaign.status === "scheduled")
       .filter((campaign) => {
         if (!campaign.nextRunAt) {
