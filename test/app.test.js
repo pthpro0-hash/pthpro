@@ -40,6 +40,10 @@ describe("app routes", () => {
     const response = await request(app).get("/");
     expect(response.status).toBe(200);
     expect(response.text).toMatch(/로컬 메일 발송기/);
+    expect(response.text).toMatch(/name="sendMode"/);
+    expect(response.text).toMatch(/value="immediate"/);
+    expect(response.text).toMatch(/value="auto-batch"/);
+    expect(response.text).toMatch(/value="immediate"[\s\S]*checked/);
   });
 
   it("prevents duplicate send start for the same preview", async () => {
@@ -76,5 +80,28 @@ describe("app routes", () => {
     expect(first.body.jobId).toBeTruthy();
     expect(second.status).toBe(404);
     expect(second.body.error).toMatch(/만료/);
+  });
+
+  it("renders auto-batch preview UI when sendMode is auto-batch", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {},
+    });
+
+    const response = await request(app)
+      .post("/preview")
+      .type("form")
+      .send({
+        recipientsText: "a@example.com\nb@example.com",
+        subject: "hello",
+        body: "world",
+        sendMode: "auto-batch",
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.text).toMatch(/자동 분할 발송/);
+    expect(response.text).toMatch(/id="startCampaignButton"/);
+    expect(response.text).toMatch(/\/api\/campaigns\/[a-f0-9-]+/i);
+    expect(response.text).not.toMatch(/id="sendButton"/);
   });
 });

@@ -13,6 +13,7 @@
         <p><strong>제목:</strong> <%= preview.subject %></p>
         <p><strong>본문:</strong></p>
         <pre><%= preview.body %></pre>
+        <p><strong>발송 방식:</strong> <%= preview.sendMode === "auto-batch" ? "자동 분할 발송" : "즉시 발송" %></p>
 
         <div class="stats">
           <p>입력 행 수: <%= preview.stats.inputCount %></p>
@@ -37,26 +38,69 @@
 
         <div class="actions">
           <a class="button secondary" href="/">다시 입력</a>
+          <% if (preview.sendMode === "auto-batch") { %>
+          <button id="startCampaignButton">자동 분할 발송 시작</button>
+          <% } else { %>
           <button id="sendButton">최종 발송 시작</button>
+          <% } %>
         </div>
+
+        <% if (preview.sendMode === "auto-batch" && preview.batch) { %>
+        <h2>자동 분할 발송 정보</h2>
+        <div class="stats">
+          <p>오늘 발송 예정: <%= preview.batch.todayPlannedCount %></p>
+          <p>오늘 발송 후 남은 수신자: <%= preview.batch.remainingAfterToday %></p>
+          <p>다음 자동 발송 시각: <%= preview.batch.nextRunAt %></p>
+        </div>
+        <% } %>
       </div>
     </main>
     <script>
       const sendButton = document.getElementById("sendButton");
-      sendButton.addEventListener("click", async () => {
-        sendButton.disabled = true;
-        const response = await fetch("/api/send/<%= previewId %>", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" }
+      if (sendButton) {
+        sendButton.addEventListener("click", async () => {
+          sendButton.disabled = true;
+          try {
+            const response = await fetch("/api/send/<%= previewId %>", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" }
+            });
+            const data = await response.json();
+            if (!response.ok) {
+              alert(data.error || "발송 시작 실패");
+              sendButton.disabled = false;
+              return;
+            }
+            window.location.href = "/jobs/" + data.jobId;
+          } catch (_error) {
+            alert("발송 시작 실패");
+            sendButton.disabled = false;
+          }
         });
-        const data = await response.json();
-        if (!response.ok) {
-          alert(data.error || "발송 시작 실패");
-          sendButton.disabled = false;
-          return;
-        }
-        window.location.href = "/jobs/" + data.jobId;
-      });
+      }
+
+      const startCampaignButton = document.getElementById("startCampaignButton");
+      if (startCampaignButton) {
+        startCampaignButton.addEventListener("click", async () => {
+          startCampaignButton.disabled = true;
+          try {
+            const response = await fetch("/api/campaigns/<%= previewId %>", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" }
+            });
+            const data = await response.json();
+            if (!response.ok) {
+              alert(data.error || "자동 분할 발송 시작 실패");
+              startCampaignButton.disabled = false;
+              return;
+            }
+            window.location.href = "/campaigns/" + data.campaignId;
+          } catch (_error) {
+            alert("자동 분할 발송 시작 실패");
+            startCampaignButton.disabled = false;
+          }
+        });
+      }
     </script>
   </body>
 </html>

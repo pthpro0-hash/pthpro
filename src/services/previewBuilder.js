@@ -4,12 +4,17 @@ const {
   buildRecipientSet,
 } = require("../lib/recipients");
 const { assertAttachmentLimit } = require("../lib/attachments");
+const {
+  computeTodayPlannedCount,
+  getNextRunAt,
+} = require("../lib/gmailBatchPolicy");
 
 function buildPreviewPayload({
   recipientsText,
   csvBuffer,
   subject,
   body,
+  sendMode,
   uploadedAttachments,
   selectedLibraryAttachments,
 }) {
@@ -43,12 +48,26 @@ function buildPreviewPayload({
     ...(selectedLibraryAttachments || []),
   ];
   assertAttachmentLimit(attachments.length);
+  const normalizedSendMode = sendMode === "auto-batch" ? "auto-batch" : "immediate";
+  const todayPlannedCount =
+    normalizedSendMode === "auto-batch"
+      ? computeTodayPlannedCount({ remainingCount: recipientSet.recipients.length })
+      : 0;
 
   return {
     subject: String(subject).trim(),
     body: String(body).trim(),
+    sendMode: normalizedSendMode,
     recipients: recipientSet.recipients,
     attachments,
+    batch:
+      normalizedSendMode === "auto-batch"
+        ? {
+            todayPlannedCount,
+            remainingAfterToday: recipientSet.recipients.length - todayPlannedCount,
+            nextRunAt: getNextRunAt(new Date()).toISOString(),
+          }
+        : null,
     stats: {
       inputCount: recipientSet.inputCount,
       uniqueCount: recipientSet.recipients.length,

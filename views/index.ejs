@@ -27,6 +27,26 @@
         <label>본문</label>
         <textarea name="body" rows="10" required><%= data.body || "" %></textarea>
 
+        <label>발송 방식</label>
+        <label class="library-item">
+          <input
+            type="radio"
+            name="sendMode"
+            value="immediate"
+            <%= data.sendMode === "auto-batch" ? "" : "checked" %>
+          />
+          <span>즉시 발송</span>
+        </label>
+        <label class="library-item">
+          <input
+            type="radio"
+            name="sendMode"
+            value="auto-batch"
+            <%= data.sendMode === "auto-batch" ? "checked" : "" %>
+          />
+          <span>자동 분할 발송</span>
+        </label>
+
         <label>새 첨부파일 (최대 3개)</label>
         <input type="file" name="newAttachments" multiple />
 

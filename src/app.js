@@ -61,6 +61,7 @@ function createApp(config) {
           csvBuffer: csvFile ? fs.readFileSync(csvFile.path) : null,
           subject: req.body.subject,
           body: req.body.body,
+          sendMode: req.body.sendMode,
           uploadedAttachments: persistedUploads,
           selectedLibraryAttachments: selectedFromLibrary,
         });
