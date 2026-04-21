@@ -104,4 +104,114 @@ describe("app routes", () => {
     expect(response.text).toMatch(/\/api\/campaigns\/[a-f0-9-]+/i);
     expect(response.text).not.toMatch(/id="sendButton"/);
   });
+
+  it("creates campaign from auto-batch preview and returns campaignId", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {},
+    });
+
+    const previewResponse = await request(app)
+      .post("/preview")
+      .type("form")
+      .send({
+        recipientsText: "a@example.com\nb@example.com",
+        subject: "hello",
+        body: "world",
+        sendMode: "auto-batch",
+      });
+
+    expect(previewResponse.status).toBe(200);
+    const matched = previewResponse.text.match(/\/api\/campaigns\/([a-f0-9-]+)/i);
+    expect(matched).toBeTruthy();
+    const previewId = matched[1];
+
+    const createResponse = await request(app).post(`/api/campaigns/${previewId}`);
+
+    expect(createResponse.status).toBe(200);
+    expect(createResponse.body.campaignId).toMatch(/^[a-f0-9-]+$/i);
+
+    const campaignPageResponse = await request(app).get(
+      `/campaigns/${createResponse.body.campaignId}`
+    );
+    expect(campaignPageResponse.status).toBe(200);
+    expect(campaignPageResponse.text).toMatch(/캠페인 상태/);
+  });
+
+  it("returns 404 for missing campaign page and campaign api", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {},
+    });
+
+    const pageResponse = await request(app).get("/campaigns/not-found");
+    expect(pageResponse.status).toBe(404);
+
+    const jsonResponse = await request(app).get("/api/campaigns/not-found");
+    expect(jsonResponse.status).toBe(404);
+    expect(jsonResponse.body.error).toMatch(/캠페인/);
+  });
+
+  it("returns 400 when campaign creation is requested for immediate preview", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {},
+    });
+
+    const previewResponse = await request(app)
+      .post("/preview")
+      .type("form")
+      .send({
+        recipientsText: "a@example.com",
+        subject: "hello",
+        body: "world",
+        sendMode: "immediate",
+      });
+
+    expect(previewResponse.status).toBe(200);
+    const matched = previewResponse.text.match(/\/api\/send\/([a-f0-9-]+)/i);
+    expect(matched).toBeTruthy();
+    const previewId = matched[1];
+
+    const createResponse = await request(app).post(`/api/campaigns/${previewId}`);
+
+    expect(createResponse.status).toBe(400);
+    expect(createResponse.body.error).toMatch(/자동 분할 발송/);
+  });
+
+  it("does not invalidate immediate preview after campaign creation attempt", async () => {
+    const app = createApp({
+      storageDir: tempStorageDir,
+      smtp: {
+        host: "localhost",
+        port: 1,
+        secure: false,
+        user: "u",
+        pass: "p",
+        from: "from@example.com",
+      },
+    });
+
+    const previewResponse = await request(app)
+      .post("/preview")
+      .type("form")
+      .send({
+        recipientsText: "a@example.com",
+        subject: "hello",
+        body: "world",
+        sendMode: "immediate",
+      });
+
+    expect(previewResponse.status).toBe(200);
+    const matched = previewResponse.text.match(/\/api\/send\/([a-f0-9-]+)/i);
+    expect(matched).toBeTruthy();
+    const previewId = matched[1];
+
+    const createResponse = await request(app).post(`/api/campaigns/${previewId}`);
+    expect(createResponse.status).toBe(400);
+
+    const sendResponse = await request(app).post(`/api/send/${previewId}`);
+    expect(sendResponse.status).toBe(200);
+    expect(sendResponse.body.jobId).toBeTruthy();
+  });
 });

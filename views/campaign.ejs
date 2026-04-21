@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>캠페인 상태</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>캠페인 상태</h1>
+      <div class="card">
+        <p><strong>상태:</strong> <%= campaign.status %></p>
+        <p><strong>오늘 발송 대상:</strong> <%= campaign.todayCount %></p>
+        <p><strong>발송 성공:</strong> <%= campaign.sentCount %></p>
+        <p><strong>발송 실패:</strong> <%= campaign.failedCount %></p>
+        <p><strong>잔여 대상:</strong> <%= campaign.remainingCount %></p>
+        <p>
+          <strong>다음 실행 시각:</strong>
+          <%= campaign.nextRunAt || "-" %>
+        </p>
+      </div>
+    </main>
+  </body>
+</html>
