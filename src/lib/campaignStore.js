@@ -30,10 +30,13 @@ class CampaignStore {
     fs.writeFileSync(this.filePath, JSON.stringify(items, null, 2));
   }
 
-  create({ subject, body, sendMode, todayPlannedCount, nextRunAt, recipients }) {
+  create({ subject, body, sendMode, todayPlannedCount, nextRunAt, recipients, status }) {
     const now = new Date().toISOString();
+    const initialStatus =
+      status || (sendMode === "auto-batch" ? "scheduled" : "queued");
     const campaign = {
       id: uuidv4(),
+      status: initialStatus,
       subject,
       body,
       sendMode,
