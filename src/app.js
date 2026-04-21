@@ -4,8 +4,10 @@ const express = require("express");
 const multer = require("multer");
 const { PreviewStore } = require("./lib/previewStore");
 const { JobStore } = require("./lib/jobStore");
+const { CampaignStore } = require("./lib/campaignStore");
 const { AttachmentLibrary } = require("./lib/attachmentLibrary");
 const { buildPreviewPayload } = require("./services/previewBuilder");
+const { CampaignService } = require("./services/campaignService");
 const { createTransporter, sendSequential } = require("./services/mailer");
 const { validateSmtpConfig } = require("./config");
 
@@ -19,6 +21,8 @@ function createApp(config) {
   const app = express();
   const previewStore = new PreviewStore();
   const jobStore = new JobStore();
+  const campaignStore = new CampaignStore(config.storageDir);
+  const campaignService = new CampaignService({ campaignStore });
   const library = new AttachmentLibrary(config.storageDir);
 
   const tmpDir = path.join(config.storageDir, "tmp");
@@ -61,6 +65,7 @@ function createApp(config) {
           csvBuffer: csvFile ? fs.readFileSync(csvFile.path) : null,
           subject: req.body.subject,
           body: req.body.body,
+          sendMode: req.body.sendMode,
           uploadedAttachments: persistedUploads,
           selectedLibraryAttachments: selectedFromLibrary,
         });
@@ -94,6 +99,51 @@ function createApp(config) {
       previewId: req.params.previewId,
       preview,
     });
+  });
+
+  app.post("/api/campaigns/:previewId", (req, res) => {
+    try {
+      const previewId = req.params.previewId;
+      const preview = previewStore.get(previewId);
+      if (!preview) {
+        return res.status(404).json({
+          error: "미리보기 정보가 만료되었습니다. 다시 생성해주세요.",
+        });
+      }
+
+      if (preview.sendMode !== "auto-batch") {
+        return res.status(400).json({
+          error: "자동 분할 발송 미리보기만 캠페인으로 시작할 수 있습니다.",
+        });
+      }
+
+      const previewSnapshot = JSON.parse(JSON.stringify(preview));
+      const campaign = campaignService.createFromPreview(previewSnapshot);
+      previewStore.consume(previewId);
+      return res.json({ campaignId: campaign.id });
+    } catch (error) {
+      return res.status(400).json({
+        error: error.message || "캠페인 생성을 시작할 수 없습니다.",
+      });
+    }
+  });
+
+  app.get("/campaigns/:campaignId", (req, res) => {
+    const summary = campaignService.getSummary(req.params.campaignId);
+    if (!summary) {
+      return res.status(404).send("캠페인을 찾을 수 없습니다.");
+    }
+    return res.render("campaign", { campaign: summary });
+  });
+
+  app.get("/api/campaigns/:campaignId", (req, res) => {
+    const summary = campaignService.getSummary(req.params.campaignId);
+    if (!summary) {
+      return res.status(404).json({
+        error: "캠페인을 찾을 수 없습니다.",
+      });
+    }
+    return res.json(summary);
   });
 
   app.post("/api/send/:previewId", async (req, res) => {

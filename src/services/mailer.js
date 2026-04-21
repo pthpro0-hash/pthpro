@@ -14,9 +14,38 @@ function createTransporter(smtpConfig) {
 }
 
 async function sendSequential({ transporter, smtpFrom, preview, onResult }) {
-  for (const recipient of preview.recipients) {
+  return sendSequentialSubset({
+    transporter,
+    smtpFrom,
+    preview,
+    recipients: preview.recipients,
+    onResult,
+  });
+}
+
+async function sendSequentialSubset({
+  transporter,
+  smtpFrom,
+  preview,
+  recipients,
+  onResult,
+}) {
+  const attachments = preview.attachments || [];
+  const targetRecipients = recipients || [];
+  const reportResult = (result) => {
+    if (typeof onResult !== "function") {
+      return;
+    }
     try {
-      for (const attachment of preview.attachments) {
+      onResult(result);
+    } catch (_error) {
+      // Ignore callback failures so one bad observer does not stop the batch.
+    }
+  };
+
+  for (const recipient of targetRecipients) {
+    try {
+      for (const attachment of attachments) {
         ensureFileExists(attachment.storedPath);
       }
       await transporter.sendMail({
@@ -24,14 +53,14 @@ async function sendSequential({ transporter, smtpFrom, preview, onResult }) {
         to: recipient.email,
         subject: preview.subject,
         text: preview.body,
-        attachments: preview.attachments.map(toNodeMailerAttachment),
+        attachments: attachments.map(toNodeMailerAttachment),
       });
-      onResult({
+      reportResult({
         email: recipient.email,
         success: true,
       });
     } catch (error) {
-      onResult({
+      reportResult({
         email: recipient.email,
         success: false,
         error: error.message || "unknown error",
@@ -43,4 +72,5 @@ async function sendSequential({ transporter, smtpFrom, preview, onResult }) {
 module.exports = {
   createTransporter,
   sendSequential,
+  sendSequentialSubset,
 };
